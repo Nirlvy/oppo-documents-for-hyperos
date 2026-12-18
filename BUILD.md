@@ -1,4 +1,8 @@
-# OPPO 文档 16.8.24 小米适配 0.5
+# OPPO 文档适配与构建
+
+## 正式版 v0.5
+
+原版为 16.8.24。要复现 v0.5 的补丁，请先切换到 [发布对应的源码提交](https://github.com/Nirlvy/oppo-documents-for-hyperos/tree/9ac7503f175c3eae8cf60e3374d619eb0d2c3808)。主分支还包含面向后续版本的适配。
 
 包名 andes.oplus.documentsreader。适配设备为小米 2605EPN8EC，澎湃 OS 4，Android 17。安装包 SHA-256 为 9afea828b56d90a6d23684afbad256273c0230cf2c5b514eb480c4d37ad122e3。
 
@@ -18,3 +22,31 @@
 用 ./Rebuild.ps1 -Python python.exe 生成 port-o.apk。首次构建会创建本地密钥，密码用 Windows DPAPI 保存。未附带原始 APK、签名私钥、口令或手机数据。自行重建时如果证书不同，则无法直接覆盖本次签名的版本。
 
 工具目录含 Maven Central 的 com.tom-roush:pdfbox-android:2.0.27.0 原始 AAR。ports/box.py 在构建时将类和资源移到独立命名空间，避免与应用已有的裁剪版冲突。SC-Regular.ttf 由 Google Fonts 的 Noto Sans SC 可变字体以 FontTools 4.58.5 固定字重 400 得到。相关许可及说明在 tools 目录。
+
+## 自动适配与本地试编译
+
+在 [Actions](https://github.com/Nirlvy/oppo-documents-for-hyperos/actions/workflows/upstream.yml) 点 **Run workflow**，选择下表中的模式。每天北京时间 10:17 的定时任务使用 `latest`。原包摘要、适配提交均相同且上次产物尚未过期时跳过重复构建。手动运行总会重新构建。
+
+| 模式 | 原包 |
+| --- | --- |
+| `latest` | [APKMirror 订阅源](https://www.apkmirror.com/apk/oneplus-ltd/quick-preview/feed/) 中版本号最高的 Documents |
+| `16.x` | 订阅源中版本号最高的 16 系列 |
+| `baseline` | 固定 16.8.24，额外核对 `inputs.json` 中的原包摘要 |
+
+用 Windows、PowerShell 7 和上述构建环境也可以在本机运行。设置好 `ANDROID_HOME`，并准备一份厂商签名的 ARM64 单 APK。
+
+```powershell
+python -m pip install -r requirements.txt
+python -m unittest discover -s ci
+python ci/upstream.py probe --mode latest
+python ci/upstream.py build --apk .\input\o.apk
+```
+
+`probe` 只检查上游。`build --apk` 读取指定文件，也可用 `--sdk` 指定 SDK 路径。脚本在独立临时目录里构建，缺少的两个 JAR 会从 Maven Central 获取并按 `inputs.json` 核验。产物在 `dist/`。测试密钥会随临时目录删除，正式签名不参与自动构建。
+
+### 检查范围
+
+- 下载后校验文件摘要，并用 Android SDK 检查原包签名、包名、版本号和架构。厂商证书 SHA-256 固定为 `b0a9bbfc05eee5e7d0a2c97c030586e15bb3301152078f54473bb82df6d8c818`。
+- [Inspect.java](ci/Inspect.java) 从 DEX 的源文件名、类型、字段和方法签名识别混淆后的类名与资源编号，在临时目录内生成绑定。16 系列和 17 系列分别处理，遇到未知大版本、缺失字段或重复匹配会停止。
+- [OppoPatch.java](ports/OppoPatch.java) 核对关键寄存器和修改次数。打包后再检查签名、ZIP 完整性、对齐与新增的适配代码。仅上传测试 APK 到当次运行的 Artifacts，保留 14 天。
+- 本地构建样本覆盖 16.8.24、16.8.36 和 17.1.32。发布前仍需真机验证冷启动、工具页、另存为、Documents 目录、PDF 转换和原文编辑。镜像未收录的版本不会触发构建，镜像拒绝下载时可使用本地原包。

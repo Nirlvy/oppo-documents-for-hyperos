@@ -22,7 +22,9 @@ if($n -eq "o"){
  $cp="$work\tools\dexlib.jar;$work\tools\guava.jar"
  & javac -encoding UTF-8 -cp $cp -d $build "$PSScriptRoot\OppoPatch.java"
  if($LASTEXITCODE){throw "OPPO compile"}
- & java -Xmx4g -cp "$cp;$build" OppoPatch "$work\input\o.apk" $build
+ $profileArgs=@()
+ if(Test-Path "$work\input\ci.properties"){$profileArgs+=("$work\input\ci.properties")}
+ & java -Xmx4g -cp "$cp;$build" OppoPatch "$work\input\o.apk" $build @profileArgs
  if($LASTEXITCODE){throw "OPPO routing"}
 }
 & $Python "$PSScriptRoot\add.py" "$work\input\$n.apk" "$build\unsigned.apk" "$build\classes.dex"

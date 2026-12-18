@@ -49,12 +49,19 @@ public final class Routes {
         }
     }
     static Object en(String type,String s)throws Exception{return Class.forName(ENUM+type).getField(s).get(null);}
-    static int res(String c,String s)throws Exception{return Class.forName("p1."+c).getField(s).getInt(null);}
+    static int res(String c,String s)throws Exception{
+        Class<?> r=Class.forName(c.equals("g")?Bindings.ICONS:Bindings.COLORS);
+        try{return r.getField(s).getInt(null);}
+        catch(NoSuchFieldException e){
+            if(!s.equals("icon_doc_summary1")&&!s.equals("icon_doc_translation1"))throw e;
+            return r.getField(s.substring(0,s.length()-1)).getInt(null);
+        }
+    }
     static final String[] TITLES={"转换为 Word","转换为 Excel","转换为 PPT","扫描文档","图片转 PDF","PDF 转图片","识别文字","拍照翻译","扫描名片"};
     static final int[] SCAN_MODE={-1,-1,-1,5,-1,-1,19,2,4};
     static final Map<Object,Integer> added=Collections.synchronizedMap(new WeakHashMap<Object,Integer>());
     static Object tile(int n,String id,String icon,String color,String desc)throws Exception {
-        Object row=Class.forName("j0.a").getConstructor(Class.forName(ENUM+"Priority"),Class.forName(ENUM+"Layout"),Class.forName(ENUM+"Id"),int.class,String.class,String.class,int.class)
+        Object row=Class.forName(Bindings.TILE).getConstructor(Class.forName(ENUM+"Priority"),Class.forName(ENUM+"Layout"),Class.forName(ENUM+"Id"),int.class,String.class,String.class,int.class)
                 .newInstance(en("Priority","PRIORITY_"+id),en("Layout","LAYOUT_CONTENT_MID"),en("Id","ID_"+id),res("g","icon_"+icon),TITLES[n],desc,res("e","color_"+color));
         added.put(row,n);return row;
     }
@@ -67,14 +74,23 @@ public final class Routes {
             out.add(tile(2,"CONVERT_TO_PPT","convert_to_ppt","convert_to_ppt","每页转为一张幻灯片"));
             out.add(tile(4,"EXTRACT_CHART","extract_chart1","extract_chart","可选择多张图片"));
             out.add(tile(5,"TEST_PAPER","doc_summary1","document_summary","逐页导出为 JPG"));
-            out.add(Class.forName("j0.f").getConstructor(Class.forName(ENUM+"Priority"),Class.forName(ENUM+"Layout"),Class.forName(ENUM+"Id"),int.class,String.class,boolean.class)
-                .newInstance(en("Priority","PRIORITY_SCAN_TITLE"),en("Layout","LAYOUT_TITLE"),en("Id","ID_SCAN_TITLE"),0,"小米扫一扫",false));
+            Class<?> title=Class.forName(Bindings.HEADER);
+            Class<?> priority=Class.forName(ENUM+"Priority"),layout=Class.forName(ENUM+"Layout"),id=Class.forName(ENUM+"Id");
+            Object pr=en("Priority","PRIORITY_SCAN_TITLE"),ly=en("Layout","LAYOUT_TITLE"),scan=en("Id","ID_SCAN_TITLE");
+            if(Bindings.INLINE)
+                out.add(title.getConstructor(priority,layout,id,String.class,boolean.class).newInstance(pr,ly,scan,"小米扫一扫",false));
+            else
+                out.add(title.getConstructor(priority,layout,id,int.class,String.class,boolean.class).newInstance(pr,ly,scan,0,"小米扫一扫",false));
             out.add(tile(3,"SCAN_DOC","scan_document","scan_document","提取表格、PPT"));
             out.add(tile(6,"EXTRACT_FORMULA","intelligent_extraction","extract_formula","提取图片中的文字"));
             out.add(tile(7,"DOC_TRANSLATION","doc_translation1","document_translation","翻译图片中的文字"));
             out.add(tile(8,"SCAN_ID_CARD","scan_idcard","scan_id_card","识别名片信息"));
             return out;
         }catch(Exception e){Log.e(TAG,"tool layout",e);return rows;}
+    }
+    public static void extendInPlace(ArrayList<Object> rows,Object way){
+        List<?> extended=extend(rows,way);
+        if(extended!=rows){rows.clear();rows.addAll(extended);}
     }
     public static boolean clicked(Activity a,Object row){
         Integer k=added.get(row);

@@ -6,6 +6,7 @@ import android.view.*;
 import android.util.Log;
 import android.widget.Toast;
 import android.widget.PopupWindow;
+import android.widget.AdapterView.OnItemClickListener;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.*;
 import java.util.*;
@@ -50,17 +51,31 @@ public final class PdfEntry {
         if(!live(a))return;
         try{
             Uri u=source(a,file);if(u==null)return;
-            Class<?> cls=Class.forName("com.coui.appcompat.poplist.t$a");
             String[] types={"word","excel","ppt"};
             ArrayList<Object> local=new ArrayList<>();
             for(int i=0;i<3;i++){
-                int icon=Class.forName("x9.j").getField("oppo_convert_ic_ex_"+types[i]+"_15").getInt(null);
+                int icon=Class.forName(Bindings.PDF_ICONS).getField("oppo_convert_ic_ex_"+types[i]+"_15").getInt(null);
                 int label=Class.forName("com.yozo.res.string.R$string").getField("oppo_convert_pdf2"+types[i]).getInt(null);
-                Object b=cls.getConstructor().newInstance();
-                cls.getMethod("D",int.class).invoke(b,900+i);
-                cls.getMethod("C",int.class).invoke(b,icon);
-                cls.getMethod("K",String.class).invoke(b,a.getString(label));
-                Object item=cls.getMethod("x").invoke(b);
+                Object item;
+                if(Bindings.INLINE){
+                    // 17.x builds the final image row directly. Keep its styling and accessibility flags.
+                    Object image=items.get(items.size()-1);
+                    Class<?> cls=image.getClass();
+                    item=cls.getConstructor().newInstance();
+                    for(Field f:cls.getFields()){
+                        if(!Modifier.isStatic(f.getModifiers())&&!Modifier.isFinal(f.getModifiers()))f.set(item,f.get(image));
+                    }
+                    cls.getField("a").setInt(item,900+i);
+                    cls.getField("g").setInt(item,icon);
+                    cls.getField("k").set(item,a.getString(label));
+                }else{
+                    Class<?> cls=Class.forName("com.coui.appcompat.poplist.t$a");
+                    Object b=cls.getConstructor().newInstance();
+                    cls.getMethod("D",int.class).invoke(b,900+i);
+                    cls.getMethod("C",int.class).invoke(b,icon);
+                    cls.getMethod("K",String.class).invoke(b,a.getString(label));
+                    item=cls.getMethod("x").invoke(b);
+                }
                 local.add(item);slots.put(item,new Target(a,u,i));
             }
             items.addAll(0,local);
@@ -70,6 +85,12 @@ public final class PdfEntry {
         for(Object row:items){
             Target t=slots.get(row);if(t!=null)t.popup=new WeakReference<>(popup);
         }
+    }
+    public static OnItemClickListener wrap(List<?> items,PopupWindow popup,OnItemClickListener original){
+        bindPopup(items,popup);
+        return (parent,view,pos,id)->{
+            if(!convert(items,pos))original.onItemClick(parent,view,pos,id);
+        };
     }
     public static boolean convert(List<?> items,int pos){
         if(pos<0||pos>=items.size())return false;
@@ -105,13 +126,13 @@ public final class PdfEntry {
         try{
             for(int i=0;i<items.size();i++){
                 Object old=items.get(i);
-                if(field(old,"id",0,false)!=0x7f09134e)continue;
+                if(field(old,"id",0,false)!=Bindings.CONVERT_ID)continue;
                 Constructor<?> ctor=old.getClass().getDeclaredConstructor();ctor.setAccessible(true);
                 Object item=ctor.newInstance();
                 field(item,"id",EDIT,true);
                 field(item,"groupId",field(old,"groupId",0,false),true);
-                field(item,"resId",0x7f080787,true);
-                field(item,"contentDescriptionRes",0x7f131abd,true);
+                field(item,"resId",Bindings.EDIT_ICON,true);
+                field(item,"contentDescriptionRes",Bindings.EDIT_LABEL,true);
                 items.add(i+1,item);break;
             }
         }catch(Exception e){Log.e(Routes.TAG,"PDF toolbar",e);}

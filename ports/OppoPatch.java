@@ -16,7 +16,31 @@ import org.jf.dexlib2.dexbacked.DexBackedDexFile;
 import org.jf.dexlib2.writer.pool.DexPool;
 import static org.jf.dexlib2.Opcode.*;
 class OppoPatch {
- static int changes,paths,save,folders,tools,pdf;
+ static int changes,paths,save,folders,tools,pdf,drafts;
+ static final Properties profile=new Properties();
+ static String manager="Lx9/g;",draftClass="Lll/b;",holder="Lmp/d;",helper="Lmm/a;";
+ static boolean inline;
+ static final String LISTENER="Landroid/widget/AdapterView$OnItemClickListener;", POPUP="Landroid/widget/PopupWindow;";
+ static final String VM="Landes/oplus/documentsreader/impl/ui/AllToolsFragmentViewModel";
+ static int uniqueCall(MutableMethodImplementation b,String owner,String signature){
+   int found=-1,index=0;
+   for(var op:b.getInstructions()){
+      if(op instanceof ReferenceInstruction ri && ri.getReference() instanceof MethodReference r &&
+         r.getDefiningClass().equals(owner)&&signature.equals("("+String.join("",r.getParameterTypes())+")"+r.getReturnType())){
+         if(found!=-1)throw new AssertionError("Ambiguous call "+owner+signature);
+         found=index;
+      }
+      index++;
+   }
+   if(found<0)throw new AssertionError("Missing call "+owner+signature);
+   return found;
+ }
+ static void checkArgs(MutableMethodImplementation b,int index,int... expected){
+   if(!(b.getInstructions().get(index) instanceof Instruction35c c))throw new AssertionError("Unexpected call type");
+   int[] args={c.getRegisterC(),c.getRegisterD(),c.getRegisterE(),c.getRegisterF(),c.getRegisterG()};
+   if(c.getRegisterCount()!=expected.length||!Arrays.equals(Arrays.copyOf(args,expected.length),expected))
+      throw new AssertionError("Changed call registers "+index);
+ }
  static ImmutableMethodReference pdfRef(String name,String ret,String... types){
    return new ImmutableMethodReference("Llocal/oppo/PdfEntry;",name,Arrays.asList(types),ret);
  }
@@ -37,17 +61,19 @@ class OppoPatch {
    String owner=m.getDefiningClass(), name=m.getName();
    int regs=body.getRegisterCount();
    MethodImplementation out=null;
-   if(owner.equals("Lx9/g;")&&name.equals("u")){
+   if(!inline && owner.equals(manager)&&name.equals("u")){
       var b=new MutableMethodImplementation(body);
       if(regs!=8)throw new AssertionError();
       int i=lastCall(b,LIST,"add");
+      checkArgs(b,i,0,1);
       b.addInstruction(i+1,new BuilderInstruction35c(INVOKE_STATIC,3,0,6,7,0,0,
          pdfRef("addConversions","V",LIST,"Ljava/io/File;","Landroid/view/View;")));
-      int popup=lastCall(b,"Lcom/coui/appcompat/poplist/g;","s0");
+      int popup=uniqueCall(b,"Lcom/coui/appcompat/poplist/g;","(Landroid/view/View;Z)V");
+      checkArgs(b,popup,1,7,2);
       b.addInstruction(popup,new BuilderInstruction35c(INVOKE_STATIC,2,0,1,0,0,0,
          pdfRef("bindPopup","V",LIST,"Landroid/widget/PopupWindow;")));
       out=b;pdf++;
-   }else if(owner.equals("Lx9/g;") && name.equals("p")){
+   }else if(!inline && owner.equals(manager) && name.equals("p")){
       var b=new MutableMethodImplementation(body);
       if(regs!=7)throw new AssertionError();
       var orig=b.newLabelForIndex(0);
@@ -59,13 +85,31 @@ class OppoPatch {
    }else if(owner.equals("Lcom/yozo/widget/option/QuickOptionAdapter;")&&name.equals("setItemData")&&m.getParameters().size()==2){
       var b=new MutableMethodImplementation(body);
       int i=lastCall(b,"Ljava/util/ArrayList;","addAll");
+      if(!(b.getInstructions().get(i) instanceof Instruction35c call)||call.getRegisterD()!=0)throw new AssertionError("Toolbar list moved");
       b.addInstruction(i,new BuilderInstruction35c(INVOKE_STATIC,1,0,0,0,0,0,pdfRef("addEdit","V",LIST)));
       out=b;pdf++;
    }else if(owner.equals("Lcom/yozo/pdf/ViewControllerPdf$PdfReadQuickOption;")&&name.equals("onQuickOptionClicked")){
       var b=new MutableMethodImplementation(body);
-      if(regs!=6)throw new AssertionError();
+      if(regs!=(inline?16:6))throw new AssertionError("PDF click layout");
+      if(inline){
+         // 17.x inlines the whole picker, including its click listener, into this method.
+         String window=profile.getProperty("window");
+         int rows=uniqueCall(b,window,"(Ljava/util/List;Z)V");
+         checkArgs(b,rows,7,6,3);
+         int file=lastCall(b,"Lcom/yozo/pdf/PDFPhoneActivity;","requireCurrentFile");
+         if(file>=rows||b.getInstructions().get(file+1).getOpcode()!=MOVE_RESULT_OBJECT ||
+            ((OneRegisterInstruction)b.getInstructions().get(file+1)).getRegisterA()!=14)
+            throw new AssertionError("PDF file moved");
+         b.addInstruction(rows,new BuilderInstruction35c(INVOKE_STATIC,3,6,14,15,0,0,
+            pdfRef("addConversions","V",LIST,"Ljava/io/File;","Landroid/view/View;")));
+         int click=uniqueCall(b,window,"("+LISTENER+")V");
+         checkArgs(b,click,7,3);
+         b.addInstruction(click,new BuilderInstruction35c(INVOKE_STATIC,3,6,7,3,0,0,pdfRef("wrap",LISTENER,LIST,POPUP,LISTENER)));
+         b.addInstruction(click+1,new BuilderInstruction11x(MOVE_RESULT_OBJECT,3));
+         pdf+=2;
+      }
       var orig=b.newLabelForIndex(0);
-      b.addInstruction(0,new BuilderInstruction35c(INVOKE_STATIC,1,5,0,0,0,0,pdfRef("edit","Z","Landroid/view/View;")));
+      b.addInstruction(0,new BuilderInstruction35c(INVOKE_STATIC,1,regs-1,0,0,0,0,pdfRef("edit","Z","Landroid/view/View;")));
       b.addInstruction(1,new BuilderInstruction11x(MOVE_RESULT,0));
       b.addInstruction(2,new BuilderInstruction21t(IF_EQZ,0,orig));
       b.addInstruction(3,new BuilderInstruction10x(RETURN_VOID));out=b;pdf++;
@@ -77,17 +121,27 @@ class OppoPatch {
          new ImmutableInstruction35c(INVOKE_STATIC,0,0,0,0,0,0,ref(file?"base":"basePath",m.getReturnType())),
          new ImmutableInstruction11x(MOVE_RESULT_OBJECT,0),new ImmutableInstruction11x(RETURN_OBJECT,0)),null,null);
       paths++;
-   }else if(owner.equals("Lmm/a;") && name.equals("x") && m.getReturnType().equals(LIST)){
+   }else if(inline && owner.equals(VM+"$loadToolsData$1;")&&name.equals("invokeSuspend")){
+      var b=new MutableMethodImplementation(body);
+      int i=uniqueCall(b,"Landes/oplus/documentsreader/impl/helper/ToolDataHelper;",
+         "(Landroid/content/Context;Landes/oplus/documentsreader/doctools/enumer/EnumWay;Z)Ljava/util/ArrayList;");
+      checkArgs(b,i,0,1,2);
+      if(regs!=5||b.getInstructions().get(i+1).getOpcode()!=MOVE_RESULT_OBJECT||
+         ((OneRegisterInstruction)b.getInstructions().get(i+1)).getRegisterA()!=0)throw new AssertionError("Tool list moved");
+      b.addInstruction(i+2,new BuilderInstruction35c(INVOKE_STATIC,2,0,1,0,0,0,ref("extendInPlace","V","Ljava/util/ArrayList;",OBJECT)));
+      out=b;tools++;
+   }else if(!inline && owner.equals(helper) && name.equals(profile.getProperty("listMethod","x")) && m.getReturnType().equals(LIST)){
       var b=new MutableMethodImplementation(body);
       int i=b.getInstructions().size()-1;
-      if(regs!=3 || b.getInstructions().get(i).getOpcode()!=RETURN_OBJECT)throw new AssertionError();
+      if(regs!=3 || b.getInstructions().get(i).getOpcode()!=RETURN_OBJECT ||
+         ((OneRegisterInstruction)b.getInstructions().get(i)).getRegisterA()!=0)throw new AssertionError();
       b.addInstruction(i++,new BuilderInstruction35c(INVOKE_STATIC,2,0,2,0,0,0,ref("extend",LIST,LIST,OBJECT)));
       b.addInstruction(i,new BuilderInstruction11x(MOVE_RESULT_OBJECT,0));out=b;tools++;
-   }else if(owner.endsWith("/impl/ui/AllToolsFragmentViewModel;") && name.equals("M")){
+   }else if(owner.equals(VM+";") && name.equals(profile.getProperty("clickMethod","M"))){
       var b=new MutableMethodImplementation(body);
-      if(regs!=8 || m.getParameters().size()!=4) throw new AssertionError();
+      if(regs!=(inline?12:8) || m.getParameters().size()!=(inline?5:4)) throw new AssertionError();
       var orig=b.newLabelForIndex(0);
-      b.addInstruction(0,new BuilderInstruction35c(INVOKE_STATIC,2,4,7,0,0,0,ref("clicked","Z","Landroid/app/Activity;",OBJECT)));
+      b.addInstruction(0,new BuilderInstruction35c(INVOKE_STATIC,2,inline?7:4,inline?10:7,0,0,0,ref("clicked","Z","Landroid/app/Activity;",OBJECT)));
       b.addInstruction(1,new BuilderInstruction11x(MOVE_RESULT,0));
       b.addInstruction(2,new BuilderInstruction21t(IF_EQZ,0,orig));
       b.addInstruction(3,new BuilderInstruction10x(RETURN_VOID));out=b;tools++;
@@ -113,7 +167,7 @@ class OppoPatch {
         }else if(ri.getReference() instanceof FieldReference f && f.getName().equals("DIRECTORY_PICTURES"))photo=true;
        }
      }
-     boolean draft=owner.equals("Lll/b;")&&name.equals("d")&&regs==10;
+     boolean draft=owner.equals(draftClass)&&name.equals("d")&&regs==10;
      if(!(hasBrowser||hasDocs||draft||owner.contains("RecycleBinStore$_recycleBinDir$")||owner.contains("/sharedb/database/AppDatabase;")||
           owner.equals("Lcom/yozo/architecture/ArchCore;")||owner.contains("/yozo/office/filelist/data/FileMyDocumentViewModel;")||
           owner.endsWith("/yozo/io/tools/PathConstants;")||owner.endsWith("/yozo/architecture/tools/PathConstants;")))return m;
@@ -136,9 +190,12 @@ class OppoPatch {
             changed=true;paths++;
           }
        }else if(draft && ri.getReference() instanceof MethodReference mr && mr.getName().equals("getOppoDocsPath")){
+            drafts++;
             ins.set(j,new ImmutableInstruction35c(INVOKE_STATIC,1,9,0,0,0,0,ref("draftBase",STRING,CTX)));
             changed=true;paths++;
        }else if(hasBrowser && op instanceof Instruction35c call && ri.getReference() instanceof MethodReference mr && mr.getName().equals("startActivity")&&call.getRegisterCount()==2){
+            if(!String.join("",mr.getParameterTypes()).equals(INTENT))throw new AssertionError("Unexpected browser intent");
+            System.out.println("File browser "+owner+"."+name+" via "+mr.getDefiningClass());
             ins.set(j,new ImmutableInstruction35c(INVOKE_STATIC,2,call.getRegisterC(),call.getRegisterD(),0,0,0,ref("open","V",CTX,INTENT)));
             changed=true;folders++;
        }
@@ -150,8 +207,16 @@ class OppoPatch {
    return new ImmutableMethod(owner,name,m.getParameters(),m.getReturnType(),m.getAccessFlags(),m.getAnnotations(),m.getHiddenApiRestrictions(),out);
  }
  public static void main(String[] a)throws Exception {
+    if(a.length==3){
+      try(var in=new FileInputStream(a[2])){profile.load(in);}
+      manager=profile.getProperty("manager","");
+      draftClass=profile.getProperty("draft");
+      helper=profile.getProperty("helper","");
+      holder=profile.getProperty("holder","");
+      inline="17".equals(profile.getProperty("major"));
+    }
     try(var z=new ZipFile(a[0])){
-      for(int i=1;i<=7;i++){
+      for(int i=1;i<=8;i++){
         String fn="classes"+(i==1?"":i)+".dex";
         var dex=new DexBackedDexFile(Opcodes.forApi(34),z.getInputStream(z.getEntry(fn)).readAllBytes());
         var rw=new DexRewriter(new RewriterModule(){
@@ -161,7 +226,10 @@ class OppoPatch {
         var pool=new DexPool(dex.getOpcodes());
         int n=changes;
         for(ClassDef c:dex.getClasses()){
-          if(c.getType().startsWith("Lcom/yozo/")||c.getType().startsWith("Landes/oplus/documentsreader/")|| Set.of("Lmm/a;","Lll/b;","Lmp/d;","Lemo/main/MainApp;","Lx9/g;").contains(c.getType()))
+          String type=c.getType();
+          if(type.startsWith("Lcom/yozo/")||type.startsWith("Landes/oplus/documentsreader/")||
+             type.equals(helper)||type.equals(draftClass)||type.equals(holder)||type.equals("Lemo/main/MainApp;")||
+             type.equals(manager)||type.equals(profile.getProperty("convertUtil")))
              pool.internClass(ImmutableClassDef.of(rw.getClassDefRewriter().rewrite(c)));
           else pool.internClass(c);
         }
@@ -172,8 +240,9 @@ class OppoPatch {
         System.out.println(fn+" changed "+(changes-n)+" methods / "+built.getClasses().size()+" classes");
       }
     }
-    System.out.printf("save=%d tools=%d folders=%d paths=%d%n",save,tools,folders,paths);
-    if(save!=1||tools!=2||folders!=5||paths!=24||pdf!=4)throw new AssertionError();
+    System.out.printf("save=%d tools=%d folders=%d paths=%d pdf=%d drafts=%d%n",save,tools,folders,paths,pdf,drafts);
+    if(save!=1||tools!=2||folders!=(inline?6:5)||paths!=(inline?23:profile.containsKey("convertUtil")?25:24)||pdf!=4||drafts!=1)
+       throw new AssertionError("Unexpected patch counts, manual review required");
  }
  static class Store extends org.jf.dexlib2.writer.io.FileDataStore implements AutoCloseable { Store(File f)throws IOException{super(f);} }
 }

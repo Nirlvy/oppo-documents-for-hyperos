@@ -1,0 +1,95 @@
+name: 检查新版并适配 HyperOS
+run-name: OPPO Documents · ${{ inputs.mode || 'latest' }}
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 待适配的原版
+        type: choice
+        options:
+          - latest
+          - 16.x
+          - baseline
+        default: latest
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: upstream-${{ github.ref }}-${{ inputs.mode || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      MODE: ${{ inputs.mode || 'latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: 检查下载和版本筛选逻辑
+        run: python -m unittest discover -s ci
+
+      - name: 检查上游版本和文件摘要
+        id: upstream
+        run: python ci/upstream.py probe --mode $env:MODE
+
+      - name: 定时运行时跳过已有的相同测试包
+        if: github.event_name == 'schedule'
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NAME: ${{ steps.upstream.outputs.filename }}
+        run: |
+          $result = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=$env:APK_NAME" | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw 'Cannot list previous artifacts' }
+          $existing = $result.artifacts | Where-Object {
+            !$_.expired -and $_.name -eq $env:APK_NAME -and $_.workflow_run.head_sha -eq $env:GITHUB_SHA
+          }
+          if ($existing) {
+            "skip=true" >> $env:GITHUB_OUTPUT
+            "原包和适配源码均未变化，已有可下载的测试包，本次跳过构建。" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.previous.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 准备 Android SDK 和 Python 依赖
+        if: steps.previous.outputs.skip != 'true'
+        run: |
+          if (!(Test-Path "$env:ANDROID_HOME\build-tools\35.0.0\aapt.exe") -or !(Test-Path "$env:ANDROID_HOME\platforms\android-35\android.jar")) {
+            & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" 'build-tools;35.0.0' 'platforms;android-35'
+            if ($LASTEXITCODE) { throw 'Android SDK setup failed' }
+          }
+          python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: 下载原包、核验厂商签名、匹配补丁并试编译
+        if: steps.previous.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.upstream.outputs.version }}
+          CHECKSUM: ${{ steps.upstream.outputs.sha256 }}
+        run: python ci/upstream.py build --version $env:VERSION --sha256 $env:CHECKSUM
+
+      - name: 仅保留通过检查的测试 APK
+        if: steps.previous.outputs.skip != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/${{ steps.upstream.outputs.filename }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
