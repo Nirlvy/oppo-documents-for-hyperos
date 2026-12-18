@@ -1,5 +1,11 @@
 # OPPO 文档适配与构建
 
+## 适配版 v0.6
+
+基于 17.1.32。准备原厂签名的 ARM64 APK，按下方「自动适配与本地试编译」步骤运行 `build --apk`。脚本会生成本地测试包。下方 `Rebuild.ps1` 使用的默认输入仍为 16.8.24。
+
+在 HyperOS 4 真机验证了新建文字、表格、演示和 TXT，输入文字后保存到 Documents 并重新进入编辑，打开「我创建的文档」，以及在 PDF 上修改原有数字、保存副本和导出 Excel。未逐项验证扫描功能或大屏布局。
+
 ## 正式版 v0.5
 
 原版为 16.8.24。要复现 v0.5 的补丁，请先切换到 [发布对应的源码提交](https://github.com/Nirlvy/oppo-documents-for-hyperos/tree/9ac7503f175c3eae8cf60e3374d619eb0d2c3808)。主分支还包含面向后续版本的适配。
@@ -48,5 +54,6 @@ python ci/upstream.py build --apk .\input\o.apk
 
 - 下载后校验文件摘要，并用 Android SDK 检查原包签名、包名、版本号和架构。厂商证书 SHA-256 固定为 `b0a9bbfc05eee5e7d0a2c97c030586e15bb3301152078f54473bb82df6d8c818`。
 - [Inspect.java](ci/Inspect.java) 从 DEX 的源文件名、类型、字段和方法签名识别混淆后的类名与资源编号，在临时目录内生成绑定。16 系列和 17 系列分别处理，遇到未知大版本、缺失字段或重复匹配会停止。
-- [OppoPatch.java](ports/OppoPatch.java) 核对关键寄存器和修改次数。打包后再检查签名、ZIP 完整性、对齐与新增的适配代码。仅上传测试 APK 到当次运行的 Artifacts，保留 14 天。
+- [OppoPatch.java](ports/OppoPatch.java) 核对关键寄存器和修改次数。17 系列分别检查首页工具入口和全部工具页面，同时匹配普通及悬浮 PDF 工具栏。
+- [manifest.py](ports/manifest.py) 精确移除 1 个 ColorOS 备份服务和 3 个厂商 AI 内容提供程序的注册。打包后对比 Android 解析出的组件列表，核对签名、ZIP 完整性、对齐、适配代码及 17 系列关键入口。仅上传测试 APK 到当次运行的 Artifacts，保留 14 天。
 - 本地构建样本覆盖 16.8.24、16.8.36 和 17.1.32。发布前仍需真机验证冷启动、工具页、另存为、Documents 目录、PDF 转换和原文编辑。镜像未收录的版本不会触发构建，镜像拒绝下载时可使用本地原包。

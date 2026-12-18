@@ -122,6 +122,17 @@ public final class PdfEntry {
         if(set)f.setInt(item,val);
         return f.getInt(item);
     }
+    public static void addFloatingEdit(List<Object> items,int id,View toolbar){
+        if(id!=Bindings.CONVERT_ID || items.isEmpty())return;
+        try{
+            Class<?> cls=items.get(items.size()-1).getClass();
+            Object item=cls.getConstructor().newInstance();
+            cls.getField("a").setInt(item,EDIT);
+            cls.getField("b").set(item,toolbar.getContext().getDrawable(Bindings.EDIT_ICON));
+            cls.getField("c").set(item,toolbar.getContext().getString(Bindings.EDIT_LABEL));
+            items.add(item);
+        }catch(Exception e){Log.e(Routes.TAG,"Floating PDF toolbar",e);}
+    }
     public static void addEdit(List<Object> items){
         try{
             for(int i=0;i<items.size();i++){

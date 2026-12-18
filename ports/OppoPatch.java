@@ -16,7 +16,7 @@ import org.jf.dexlib2.dexbacked.DexBackedDexFile;
 import org.jf.dexlib2.writer.pool.DexPool;
 import static org.jf.dexlib2.Opcode.*;
 class OppoPatch {
- static int changes,paths,save,folders,tools,pdf,drafts;
+ static int changes,paths,save,folders,tools,pdf,drafts,removedVault;
  static final Properties profile=new Properties();
  static String manager="Lx9/g;",draftClass="Lll/b;",holder="Lmp/d;",helper="Lmm/a;";
  static boolean inline;
@@ -82,6 +82,15 @@ class OppoPatch {
       b.addInstruction(1,new BuilderInstruction11x(MOVE_RESULT,5));
       b.addInstruction(2,new BuilderInstruction21t(IF_EQZ,5,orig));
       b.addInstruction(3,new BuilderInstruction10x(RETURN_VOID));out=b;pdf++;
+   }else if(inline && owner.equals("Lcom/yozo/widget/option/OptionView;")&&name.equals("setupQuickOptionContainerItemsFloating")){
+      var b=new MutableMethodImplementation(body);
+      if(regs!=12 || !String.join("",m.getParameterTypes()).equals("I"))throw new AssertionError("Floating toolbar changed");
+      int i=uniqueCall(b,"Ljava/util/ArrayList;","(Ljava/lang/Object;)Z");
+      checkArgs(b,i,0,7);
+      if(b.getInstructions().get(i+1).getOpcode()!=ADD_INT_LIT8)throw new AssertionError("Unexpected toolbar loop");
+      b.addInstruction(i+1,new BuilderInstruction35c(INVOKE_STATIC,3,0,8,10,0,0,
+         pdfRef("addFloatingEdit","V",LIST,"I","Landroid/view/View;")));
+      out=b;pdf++;
    }else if(owner.equals("Lcom/yozo/widget/option/QuickOptionAdapter;")&&name.equals("setItemData")&&m.getParameters().size()==2){
       var b=new MutableMethodImplementation(body);
       int i=lastCall(b,"Ljava/util/ArrayList;","addAll");
@@ -130,13 +139,44 @@ class OppoPatch {
          ((OneRegisterInstruction)b.getInstructions().get(i+1)).getRegisterA()!=0)throw new AssertionError("Tool list moved");
       b.addInstruction(i+2,new BuilderInstruction35c(INVOKE_STATIC,2,0,1,0,0,0,ref("extendInPlace","V","Ljava/util/ArrayList;",OBJECT)));
       out=b;tools++;
-   }else if(!inline && owner.equals(helper) && name.equals(profile.getProperty("listMethod","x")) && m.getReturnType().equals(LIST)){
+   }else if(owner.equals(helper) && name.equals(profile.getProperty("listMethod","x")) &&
+            m.getReturnType().equals(inline?"Ljava/util/ArrayList;":LIST)){
       var b=new MutableMethodImplementation(body);
       int i=b.getInstructions().size()-1;
       if(regs!=3 || b.getInstructions().get(i).getOpcode()!=RETURN_OBJECT ||
          ((OneRegisterInstruction)b.getInstructions().get(i)).getRegisterA()!=0)throw new AssertionError();
-      b.addInstruction(i++,new BuilderInstruction35c(INVOKE_STATIC,2,0,2,0,0,0,ref("extend",LIST,LIST,OBJECT)));
-      b.addInstruction(i,new BuilderInstruction11x(MOVE_RESULT_OBJECT,0));out=b;tools++;
+      if(inline){
+         // The launcher's Tools tab uses DocToolsManager independently of AllToolsFragment.
+         b.addInstruction(i,new BuilderInstruction35c(INVOKE_STATIC,2,0,2,0,0,0,
+             ref("extendInPlace","V","Ljava/util/ArrayList;",OBJECT)));
+      }else{
+         b.addInstruction(i++,new BuilderInstruction35c(INVOKE_STATIC,2,0,2,0,0,0,ref("extend",LIST,LIST,OBJECT)));
+         b.addInstruction(i,new BuilderInstruction11x(MOVE_RESULT_OBJECT,0));
+      }
+      out=b;tools++;
+   }else if((owner.startsWith("Landes/oplus/documentsreader/launcher/fragment/FolderTabFragment$") &&
+            String.join("",m.getParameterTypes()).equals("Landroid/widget/LinearLayout;")) ||
+            (owner.endsWith("/launcher/viewmodel/MainActivityViewModel;")&&
+             String.join("",m.getParameterTypes()).equals("I"+LIST))){
+      var b=new MutableMethodImplementation(body);
+      boolean label=false,icon=false;
+      for(int j=0;j<b.getInstructions().size();j++){
+         var op=b.getInstructions().get(j);
+         if(!(op instanceof ReferenceInstruction ri))continue;
+         if(ri.getReference() instanceof FieldReference f){
+            if(f.getName().equals("string_encrypt_menu"))label=true;
+            if(label&&f.getName().equals("ic_encrypt_category"))icon=true;
+         }
+         if(label&&ri.getReference() instanceof MethodReference r && r.getDefiningClass().equals("Ljava/util/ArrayList;")&&r.getName().equals("add")){
+            if(!icon||!(b.getInstructions().get(j+1) instanceof ReferenceInstruction next)||
+               !(next.getReference() instanceof MethodReference following)||
+               !following.getDefiningClass().endsWith("/launcher/utils/RecycleBinStartHelper;"))
+               throw new AssertionError("Vault menu layout changed");
+            // Drop just this list insertion. Keep the recycle row, document storage and encryption intact.
+            b.replaceInstruction(j,new BuilderInstruction10x(NOP));
+            out=b;removedVault++;break;
+         }
+      }
    }else if(owner.equals(VM+";") && name.equals(profile.getProperty("clickMethod","M"))){
       var b=new MutableMethodImplementation(body);
       if(regs!=(inline?12:8) || m.getParameters().size()!=(inline?5:4)) throw new AssertionError();
@@ -240,8 +280,8 @@ class OppoPatch {
         System.out.println(fn+" changed "+(changes-n)+" methods / "+built.getClasses().size()+" classes");
       }
     }
-    System.out.printf("save=%d tools=%d folders=%d paths=%d pdf=%d drafts=%d%n",save,tools,folders,paths,pdf,drafts);
-    if(save!=1||tools!=2||folders!=(inline?6:5)||paths!=(inline?23:profile.containsKey("convertUtil")?25:24)||pdf!=4||drafts!=1)
+    System.out.printf("save=%d tools=%d folders=%d paths=%d pdf=%d drafts=%d vault=%d%n",save,tools,folders,paths,pdf,drafts,removedVault);
+    if(save!=1||tools!=(inline?3:2)||removedVault!=2||folders!=(inline?6:5)||paths!=(inline?23:profile.containsKey("convertUtil")?25:24)||pdf!=(inline?5:4)||drafts!=1)
        throw new AssertionError("Unexpected patch counts, manual review required");
  }
  static class Store extends org.jf.dexlib2.writer.io.FileDataStore implements AutoCloseable { Store(File f)throws IOException{super(f);} }

@@ -40,6 +40,7 @@ final class Inspect {
     static void inspect(ClassDef c){
         String t=c.getType(),src=String.valueOf(c.getSourceFile());
         if(t.startsWith("Llocal/oppo/")||t.startsWith("Lcom/itgsa/opensdk/wm/")||
+           t.startsWith("Lcom/oplus/animation/OplusViewSeamless")||t.equals("Lcom/oplus/view/OplusViewBackgroundRenderEffect;")||
            Set.of("Lcom/oplus/os/OplusBuild;","Lcom/oplus/os/OplusUsbEnvironment;",
               "Lcom/oplus/os/storage/OplusStorageVolume;","Lcom/oplus/content/OplusFeatureConfigManager;",
               "Lcom/oplus/util/OplusChangeTextUtil;","Lcom/oplus/util/OplusDarkModeUtil;").contains(t))
@@ -94,7 +95,7 @@ final class Inspect {
             }
             if(src.equals("ESystemPath.java")&&name.equals("d")&&args.equals("Landroid/content/Context;")&&ret.equals("V")
                 &&AccessFlags.STATIC.isSet(m.getAccessFlags()))put("draft",t);
-            if(!modern&&src.equals("DocToolsManager.kt")&&args.equals("Landroid/content/Context;"+ENUM+"Way;")&&ret.equals(LIST)){
+            if(src.equals("DocToolsManager.kt")&&args.equals("Landroid/content/Context;"+ENUM+"Way;")&&ret.equals(modern?"Ljava/util/ArrayList;":LIST)){
                 put("helper",t);put("listMethod",name);
             }
             if(t.equals(IMPL+"ui/AllToolsFragmentViewModel;")&&args.startsWith("Landroidx/activity/ComponentActivity;Landroidx/activity/result/ActivityResultLauncher;I")&&
@@ -131,7 +132,7 @@ final class Inspect {
             }
         }
         for(String k:(modern?"window row":"manager builder helper holder listMethod").split(" "))need(k);
-        for(String k:List.of("draft","clickMethod","toolbar","save"))need(k);
+        for(String k:List.of("draft","clickMethod","toolbar","save","helper","listMethod"))need(k);
         require(need("TILE").equals(need("clickType")),"Click handler item type");
         try(var out=Files.newBufferedWriter(Path.of(args[2]))){p.store(out,"Generated from the verified input");}
         try(var out=Files.newBufferedWriter(Path.of(args[3]))){

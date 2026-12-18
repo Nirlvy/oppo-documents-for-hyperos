@@ -166,6 +166,47 @@ def verify(bt, path, upstream=True):
     return match[3]
 
 
+def check_port(bt, raw, port, version):
+    """Check the packaged code and Android's parsed component list, not just patch counts."""
+    from collections import Counter
+    from importlib.util import module_from_spec, spec_from_file_location
+    spec = spec_from_file_location("port_manifest", ROOT / "ports/manifest.py")
+    manifest = module_from_spec(spec)
+    spec.loader.exec_module(manifest)
+
+    def components(path):
+        xml = run_text(bt / "aapt.exe", "dump", "xmltree", path, "AndroidManifest.xml")
+        # Providers in <queries> only name authorities. They do not declare app components.
+        xml = xml.partition("    E: application ")[2]
+        blocks = re.findall(r"^      E: (activity|activity-alias|service|provider|receiver) [^\n]*\n((?:        [^\n]*\n)*)", xml, re.M)
+        result = Counter()
+        for tag, body in blocks:
+            name = re.search(r'^        A: android:name\([^)]*\)="([^"]+)"', body, re.M)
+            require(name, "Missing Android component name")
+            result[(tag, name[1])] += 1
+        return result
+
+    before, after = components(raw), components(port)
+    require(before - after == Counter(manifest.OMIT) and not after - before and after,
+            "Unexpected manifest component changes")
+    with zipfile.ZipFile(port) as apk:
+        require(apk.testzip() is None and "classes9.dex" in apk.namelist(), "Damaged APK or missing patch")
+        code = apk.read("classes9.dex")
+        for symbol in (b"Llocal/oppo/PdfEntry;", b"Llocal/oppo/Routes;", b"Llocal/oppo/PdfEdit;",
+                       b"Lcom/oplus/animation/OplusViewSeamless$AnimationCallback;",
+                       b"Lcom/oplus/view/OplusViewBackgroundRenderEffect;"):
+            require(symbol in code, "Missing compatibility code")
+        if number(version)[0] == 17:
+            seen = set()
+            for index in range(1, 9):
+                dex = apk.read("classes.dex" if index == 1 else f"classes{index}.dex")
+                if b"Lcom/yozo/widget/option/OptionView;\0" in dex and b"addFloatingEdit\0" in dex:
+                    seen.add("pdf")
+                if b"DocToolsManager.kt\0" in dex and b"extendInPlace\0" in dex:
+                    seen.add("launcher")
+            require(seen == {"pdf", "launcher"}, "Missing floating PDF editor or launcher tools")
+
+
 def prepare(stage):
     shutil.copytree(ROOT / "ports", stage / "ports", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copy2(ROOT / "Rebuild.ps1", stage)
@@ -219,11 +260,7 @@ def build(args):
         port = stage / "port-o.apk"
         require(verify(bt, port, upstream=False) == version, "Output version mismatch")
         subprocess.run([bt / "zipalign.exe", "-c", "-P", "16", "4", port], check=True)
-        with zipfile.ZipFile(port) as apk:
-            require(apk.testzip() is None and "classes9.dex" in apk.namelist(), "Damaged APK or missing patch")
-            code = apk.read("classes9.dex")
-            for symbol in (b"Llocal/oppo/PdfEntry;", b"Llocal/oppo/Routes;", b"Llocal/oppo/PdfEdit;"):
-                require(symbol in code, "Missing compatibility code")
+        check_port(bt, raw, port, version)
         dest = ROOT / "dist" / filename(version, checksum)
         dest.parent.mkdir(exist_ok=True)
         shutil.copyfile(port, dest)

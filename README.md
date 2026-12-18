@@ -1,10 +1,17 @@
 # OPPO Documents for HyperOS
 
-OPPO 文档 16.8.24 的小米澎湃 OS 适配版。支持本地阅读和编辑 Office 文档、修改 PDF 原有文字，以及直接从 PDF 阅读页转换格式。此项目为非官方适配，原应用及商标归各自权利人所有。
+面向小米澎湃 OS 的 OPPO 文档适配项目。支持本地阅读和编辑 Office 文档、修改 PDF 原有文字，以及直接从 PDF 阅读页转换格式。此项目为非官方适配，原应用及商标归各自权利人所有。
 
 **[下载最新版](https://github.com/Nirlvy/oppo-documents-for-hyperos/releases/latest)** · [查看全部版本](https://github.com/Nirlvy/oppo-documents-for-hyperos/releases)
 
 安装请在 Releases 下载 `.apk` 附件。适配源码和构建脚本在本仓库中，复现步骤见 [BUILD.md](BUILD.md)。[v0.5 对应源码](https://github.com/Nirlvy/oppo-documents-for-hyperos/tree/9ac7503f175c3eae8cf60e3374d619eb0d2c3808) 保留了发布时的补丁。
+
+## 17.1.32 适配更新
+
+- 在 HyperOS 使用普通页面转场，跳过 ColorOS 标题栏背景特效。修复新建和打开文档时闪退，以及「管理 → 我创建的文档」无法进入的问题。
+- 修复首页工具列表和 PDF 悬浮工具栏。工具页显示 6 项转换工具和 4 项小米扫一扫入口，PDF 阅读页可直接编辑已有文字。
+- 去掉手机和大屏布局中的私密保险箱入口，保留最近删除。移除 ColorOS 备份插件和 3 个厂商 AI 接口的组件注册。保留共享代码、文件加密和本地读写功能。
+- 使用压缩的 DEX 文件。17.1.32 的适配包从约 179 MB 缩小至约 112 MB。
 
 ## 自动适配
 
@@ -24,7 +31,7 @@ OPPO 文档 16.8.24 的小米澎湃 OS 适配版。支持本地阅读和编辑 O
 
 ## 兼容性
 
-实测设备为小米 2605EPN8EC，澎湃 OS 4，Android 17，ARM64。其他机型尚未验证。应用包名为 `andes.oplus.documentsreader`，使用独立签名。已安装的同签名 v0.4 适配版可覆盖更新。若与原厂签名冲突，请先备份文档和草稿。
+实测设备为小米 2605EPN8EC，澎湃 OS 4，Android 17，ARM64。其他机型尚未验证。应用包名为 `andes.oplus.documentsreader`，使用独立签名。已安装同签名的适配版可覆盖更新。若与原厂签名或 Actions 临时签名冲突，请先备份文档和草稿。
 
 PDF 文字编辑支持能正确解码的横排文字。扫描件、轮廓字、部分特殊字体及加密或带数字签名的文件不支持直接修改。编辑结果生成独立副本，保留原文件。
 
