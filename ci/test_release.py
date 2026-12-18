@@ -6,6 +6,7 @@ from unittest.mock import patch
 import zipfile
 
 import release
+import smoke
 from sign import payload
 from smoke import sample_pdf
 
@@ -129,6 +130,28 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(pdf[xref:].startswith(b"xref\n0 6\n"))
         for index, row in enumerate(pdf[xref:].splitlines()[3:8], 1):
             self.assertTrue(pdf[int(row[:10]):].startswith(b"%d 0 obj" % index))
+
+    @patch("smoke.time.sleep")
+    @patch("smoke.shell")
+    @patch("smoke.tap")
+    @patch("smoke.views")
+    def test_partial_keyboard_input_never_saved(self, views, tap, shell, sleep):
+        def editor(text):
+            return [{"class": "android.widget.EditText", "text": text}]
+        views.side_effect = [editor("8230914"), editor("82309164")]
+        smoke.fill_digits("82309164", "buttonSave")
+        tap.assert_called_once_with(editor("82309164"), "buttonSave")
+        tap.reset_mock()
+        views.side_effect = [editor("123")] * 3
+        with self.assertRaises(RuntimeError):
+            smoke.fill_digits("12345678", "应用")
+        tap.assert_not_called()
+
+    @patch("smoke.shell", return_value="0")
+    def test_physical_phone_is_rejected_before_install(self, shell):
+        with self.assertRaisesRegex(RuntimeError, "Emulator required"):
+            smoke.install("candidate.apk")
+        shell.assert_called_once_with("getprop", "ro.kernel.qemu")
 
 
 if __name__ == "__main__":

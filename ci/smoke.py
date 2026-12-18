@@ -142,19 +142,37 @@ def verify_tabs():
     shell("input keyevent BACK")
 
 
+def type_digits(value):
+    # A fresh IME can lose key events from an entire string sent in one burst.
+    require(value.isascii() and value.isdigit(), "Fixture must be numeric")
+    for digit in value:
+        shell("input", "keyevent", "KEYCODE_" + digit)
+        time.sleep(.09)
+
+
+def fill_digits(value, button):
+    for _ in range(3):
+        time.sleep(.7)
+        shell("input keycombination 113 29")
+        shell("input keyevent 67")
+        type_digits(value)
+        nodes = views()
+        if any(n.get("text") == value and n.get("class", "").endswith("EditText") for n in nodes):
+            tap(nodes, button)
+            return
+    raise RuntimeError("Editor did not receive the complete test input")
+
+
 def save_word():
     # The sample must be written by the editor and read back as OOXML, not just appear on screen.
-    shell("input text 61528043")
+    type_digits("61528043")
     time.sleep(1)
     tap(screen("coui_toolbar_back_view"), "coui_toolbar_back_view")
     tap(screen("保存", "不保存"), "保存")
     dialog = screen("et_file_name", "buttonSave", "Documents")
     field = next(n for n in matching(dialog, "et_file_name") if n["class"].endswith("EditText"))
     tap([field], "et_file_name")
-    shell("input keycombination 113 29")
-    shell("input keyevent 67")
-    shell("input text 82309164")
-    tap(screen("82309164", "buttonSave"), "buttonSave")
+    fill_digits("82309164", "buttonSave")
     with tempfile.TemporaryDirectory() as tmp:
         doc = Path(tmp) / "created.docx"
         remote = DOCS + "82309164.docx"
@@ -218,10 +236,7 @@ def pdf_roundtrip():
         # Save is intentionally disabled until the first change.
         tap(screen("12345678", "编辑文字"), "12345678")
         screen("修改文字", "应用")
-        shell("input keycombination 113 29")
-        shell("input keyevent 67")
-        shell("input text 02840655")
-        tap(screen("02840655", "应用"), "应用")
+        fill_digits("02840655", "应用")
         tap(screen("保存副本"), "保存副本")
         tap(screen("已保存", "关闭", timeout=60), "关闭")
         require(shell("sha256sum", DOCS + original.name).split()[0] == hashlib.sha256(original.read_bytes()).hexdigest(),
@@ -249,20 +264,13 @@ def diagnose():
 
 
 if __name__ == "__main__":
-    import traceback
+    suites = {"tabs": verify_tabs, "office": test_new, "pdf": pdf_roundtrip}
+    require(len(sys.argv) == 3 and sys.argv[2] in suites, "Expected an APK and a known test suite")
     install(sys.argv[1])
     time.sleep(3)
-    failed = []
-    for case in (verify_tabs, test_new, pdf_roundtrip):
-        try:
-            case()
-        except Exception:
-            failed.append(case.__name__)
-            traceback.print_exc()
-            diagnose()
-            print("Visible nodes", [(n.get("text", "")[:40], n.get("content-desc", "")[:40],
-                   n.get("resource-id", "").split("/")[-1]) for n in views()
-                   if n.get("text") or n.get("content-desc")][:32], flush=True)
-            shell("am", "force-stop", APP)
-    require(not failed, "Functional checks failed: " + ", ".join(failed))
-    passed("功能检查全部通过")
+    try:
+        suites[sys.argv[2]]()
+        passed(sys.argv[2])
+    except Exception:
+        diagnose()
+        raise

@@ -100,10 +100,12 @@ jobs:
   smoke:
     needs: build
     if: needs.build.outputs.built == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [tabs, office, pdf]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    outputs:
-      tested: ${{ steps.approved.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,22 +132,21 @@ jobs:
           disk-size: 6G
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -feature -Vulkan -camera-back none -camera-front none
           disable-animations: true
-          script: python3 ci/smoke.py candidate.apk
+          script: python3 ci/smoke.py candidate.apk ${{ matrix.suite }}
       - name: 记录通过功能检查的文件摘要
-        id: approved
         env:
+          SUITE: ${{ matrix.suite }}
           EXPECTED: ${{ needs.build.outputs.sha }}
         run: |
           echo "$EXPECTED  candidate.apk" | sha256sum -c -
-          echo "sha=$EXPECTED" >> "$GITHUB_OUTPUT"
-          echo "Android 15 模拟器通过了新建、工具、管理、PDF 修改副本回读及导出 Excel 内容检查。" >> "$GITHUB_STEP_SUMMARY"
+          echo "Android 15 模拟器通过 $SUITE 检查，APK SHA-256 为 $EXPECTED。" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     needs: [build, smoke]
     if: >-
       success() && github.repository == 'Nirlvy/oppo-documents-for-hyperos' &&
       github.ref == 'refs/heads/main' && (inputs.mode || 'latest') == 'latest' &&
-      needs.smoke.outputs.tested != '' && needs.smoke.outputs.tested == needs.build.outputs.sha
+      needs.smoke.result == 'success' && needs.build.outputs.sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     environment: hyperos-release
@@ -156,7 +157,7 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       TAG: ${{ needs.build.outputs.tag }}
       CHECKSUM: ${{ needs.build.outputs.checksum }}
-      TESTED_SHA: ${{ needs.smoke.outputs.tested }}
+      TESTED_SHA: ${{ needs.build.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
