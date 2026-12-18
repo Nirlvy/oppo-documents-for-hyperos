@@ -31,7 +31,7 @@
 
 ## 自动适配与本地试编译
 
-在 [Actions](https://github.com/Nirlvy/oppo-documents-for-hyperos/actions/workflows/upstream.yml) 点 **Run workflow**，选择下表中的模式。每天北京时间 10:17 的定时任务使用 `latest`。原包摘要、适配提交均相同且上次产物尚未过期时跳过重复构建。手动运行总会重新构建。
+在 [Actions](https://github.com/Nirlvy/oppo-documents-for-hyperos/actions/workflows/upstream.yml) 点 **Run workflow**，选择下表中的模式。每天北京时间 10:17 的定时任务使用 `latest`。上游版本号没有高于当前正式版时跳过定时构建。手动运行会重新构建和测试，同版只核验签名，不新建 Release。
 
 | 模式 | 原包 |
 | --- | --- |
@@ -48,7 +48,7 @@ python ci/upstream.py probe --mode latest
 python ci/upstream.py build --apk .\input\o.apk
 ```
 
-`probe` 只检查上游。`build --apk` 读取指定文件，也可用 `--sdk` 指定 SDK 路径。脚本在独立临时目录里构建，缺少的两个 JAR 会从 Maven Central 获取并按 `inputs.json` 核验。产物在 `dist/`。测试密钥会随临时目录删除，正式签名不参与自动构建。
+`probe` 只检查上游。`build --apk` 读取指定文件，也可用 `--sdk` 指定 SDK 路径。脚本在独立临时目录里构建，缺少的两个 JAR 会从 Maven Central 获取并按 `inputs.json` 核验。产物在 `dist/`。测试密钥会随临时目录删除，正式签名只在独立的发布任务中使用。
 
 ### 检查范围
 
@@ -56,4 +56,13 @@ python ci/upstream.py build --apk .\input\o.apk
 - [Inspect.java](ci/Inspect.java) 从 DEX 的源文件名、类型、字段和方法签名识别混淆后的类名与资源编号，在临时目录内生成绑定。16 系列和 17 系列分别处理，遇到未知大版本、缺失字段或重复匹配会停止。
 - [OppoPatch.java](ports/OppoPatch.java) 核对关键寄存器和修改次数。17 系列分别检查首页工具入口和全部工具页面，同时匹配普通及悬浮 PDF 工具栏。
 - [manifest.py](ports/manifest.py) 精确移除 1 个 ColorOS 备份服务和 3 个厂商 AI 内容提供程序的注册。打包后对比 Android 解析出的组件列表，核对签名、ZIP 完整性、对齐、适配代码及 17 系列关键入口。仅上传测试 APK 到当次运行的 Artifacts，保留 14 天。
-- 本地构建样本覆盖 16.8.24、16.8.36 和 17.1.32。发布前仍需真机验证冷启动、工具页、另存为、Documents 目录、PDF 转换和原文编辑。镜像未收录的版本不会触发构建，镜像拒绝下载时可使用本地原包。
+- 本地构建样本覆盖 16.8.24、16.8.36 和 17.1.32。镜像未收录的版本不会触发构建，镜像拒绝下载时可使用本地原包。
+
+### 功能测试与发布条件
+
+1. Windows 任务生成临时签名的候选 APK 和 SHA-256 摘要。每次运行单独保存候选包，失败的发布不会因为已有候选包而跳过下次检查。
+2. [smoke.py](ci/smoke.py) 在全新 Android 15 Google APIs 模拟器上验证 ARM64 支持、冷启动、首页工具、管理页和文字、表格、演示、TXT 编辑器。测试向文稿输入数字，保存到 Documents 并解包读取 DOCX 正文。另生成一页 PDF，修改已有数字，确认原件哈希不变，重新读取副本，并检查实际导出的 Excel 包含原文。应用崩溃、无响应或超时都会使任务失败。该脚本使用 `adb -e`，只用于一次性模拟器。
+3. 只有原仓库 `main` 分支的 `latest` 运行可以进入发布任务。`16.x` 和 `baseline` 仅作回归测试。构建、测试和签名前核对同一个候选包的 SHA-256。正式密钥只交给 [sign.py](ci/sign.py)，签名后核对 v0.6 证书、包名、版本、对齐和所有非签名条目的内容。
+4. [release.py](ci/release.py) 从最新正式版标题读取上游版本。只有上游版本号增加时才递增适配版号，例如 v0.6 之后为 v0.7。先创建草稿并上传一个正式 APK，校验文件名、字节数和 GitHub 返回的 SHA-256，再次确认主分支和版本未变化后才公开。已存在的标签和正式版不会被替换。
+
+正式签名使用 GitHub 环境 `hyperos-release`，仅允许 `main` 部署。其中 `HYPEROS_KEYSTORE_B64` 和 `HYPEROS_KEYSTORE_PASSWORD` 仅存放在环境 Secrets 中。仓库自带的 `GITHUB_TOKEN` 仅在发布任务拥有 `contents: write`。模拟器不接触正式密钥，不能验证小米扫一扫、HyperOS 专属功能或真实设备的文件权限弹窗。

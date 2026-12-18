@@ -1,4 +1,4 @@
-name: 检查新版并适配 HyperOS
+name: 检查新版、测试并发布 HyperOS 适配版
 run-name: OPPO Documents · ${{ inputs.mode || 'latest' }}
 
 on:
@@ -18,14 +18,19 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  group: upstream-${{ github.ref }}-${{ inputs.mode || 'latest' }}
+  group: hyperos-upstream-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  preview:
+  build:
+    outputs:
+      version: ${{ steps.upstream.outputs.version }}
+      checksum: ${{ steps.upstream.outputs.sha256 }}
+      tag: ${{ steps.plan.outputs.tag }}
+      built: ${{ steps.plan.outputs.build }}
+      sha: ${{ steps.compile.outputs.sha256 }}
     runs-on: windows-2025
     timeout-minutes: 30
     env:
@@ -46,31 +51,21 @@ jobs:
         id: upstream
         run: python ci/upstream.py probe --mode $env:MODE
 
-      - name: 定时运行时跳过已有的相同测试包
-        if: github.event_name == 'schedule'
-        id: previous
+      - name: 比较正式版并安排测试
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_NAME: ${{ steps.upstream.outputs.filename }}
-        run: |
-          $result = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=$env:APK_NAME" | ConvertFrom-Json
-          if ($LASTEXITCODE) { throw 'Cannot list previous artifacts' }
-          $existing = $result.artifacts | Where-Object {
-            !$_.expired -and $_.name -eq $env:APK_NAME -and $_.workflow_run.head_sha -eq $env:GITHUB_SHA
-          }
-          if ($existing) {
-            "skip=true" >> $env:GITHUB_OUTPUT
-            "原包和适配源码均未变化，已有可下载的测试包，本次跳过构建。" >> $env:GITHUB_STEP_SUMMARY
-          }
+          VERSION: ${{ steps.upstream.outputs.version }}
+        run: python ci/release.py plan
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: steps.previous.outputs.skip != 'true'
+        if: steps.plan.outputs.build == 'true'
         with:
           distribution: temurin
           java-version: '21'
 
       - name: 准备 Android SDK 和 Python 依赖
-        if: steps.previous.outputs.skip != 'true'
+        if: steps.plan.outputs.build == 'true'
         run: |
           if (!(Test-Path "$env:ANDROID_HOME\build-tools\35.0.0\aapt.exe") -or !(Test-Path "$env:ANDROID_HOME\platforms\android-35\android.jar")) {
             & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" 'build-tools;35.0.0' 'platforms;android-35'
@@ -78,18 +73,113 @@ jobs:
           }
           python -m pip install --disable-pip-version-check -r requirements.txt
 
-      - name: 下载原包、核验厂商签名、匹配补丁并试编译
-        if: steps.previous.outputs.skip != 'true'
+      - name: 下载原包、核验厂商签名、匹配补丁并编译
+        id: compile
+        if: steps.plan.outputs.build == 'true'
         env:
           VERSION: ${{ steps.upstream.outputs.version }}
           CHECKSUM: ${{ steps.upstream.outputs.sha256 }}
         run: python ci/upstream.py build --version $env:VERSION --sha256 $env:CHECKSUM
 
-      - name: 仅保留通过检查的测试 APK
-        if: steps.previous.outputs.skip != 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: 固定候选 APK
+        if: steps.plan.outputs.build == 'true'
+        env:
+          FILENAME: ${{ steps.compile.outputs.filename }}
+        run: Copy-Item -LiteralPath (Join-Path dist $env:FILENAME) -Destination candidate.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.build == 'true'
         with:
-          path: dist/${{ steps.upstream.outputs.filename }}
-          archive: false
+          name: test-${{ steps.upstream.outputs.version }}-${{ github.run_id }}
+          path: candidate.apk
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
+          overwrite: true
+
+  smoke:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      tested: ${{ steps.approved.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-${{ needs.build.outputs.version }}-${{ github.run_id }}
+      - name: 核对待测 APK
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha }}
+        run: echo "$EXPECTED  candidate.apk" | sha256sum -c -
+      - name: 允许当前测试进程访问 KVM
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: 在 Android 15 模拟器中测试文档功能
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -feature -Vulkan -camera-back none -camera-front none
+          disable-animations: true
+          script: python3 ci/smoke.py candidate.apk
+      - name: 记录通过功能检查的文件摘要
+        id: approved
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha }}
+        run: |
+          echo "$EXPECTED  candidate.apk" | sha256sum -c -
+          echo "sha=$EXPECTED" >> "$GITHUB_OUTPUT"
+          echo "Android 15 模拟器通过了新建、工具、管理、PDF 修改副本回读及导出 Excel 内容检查。" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: [build, smoke]
+    if: >-
+      success() && github.repository == 'Nirlvy/oppo-documents-for-hyperos' &&
+      github.ref == 'refs/heads/main' && (inputs.mode || 'latest') == 'latest' &&
+      needs.smoke.outputs.tested != '' && needs.smoke.outputs.tested == needs.build.outputs.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: hyperos-release
+    permissions:
+      contents: write
+    env:
+      MODE: ${{ inputs.mode || 'latest' }}
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
+      CHECKSUM: ${{ needs.build.outputs.checksum }}
+      TESTED_SHA: ${{ needs.smoke.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-${{ needs.build.outputs.version }}-${{ github.run_id }}
+      - name: 准备签名工具
+        run: |
+          if [ ! -f "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+          fi
+      - name: 沿用正式证书签名并比对 APK 内容
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.HYPEROS_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.HYPEROS_KEYSTORE_PASSWORD }}
+        run: python3 ci/sign.py
+
+      - name: 仅向新版 Release 上传已验证的正式 APK
+        if: needs.build.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_PATH: ${{ steps.signing.outputs.path }}
+          SIGNED_SHA: ${{ steps.signing.outputs.sha }}
+        run: python3 ci/release.py publish

@@ -156,7 +156,7 @@ def verify(bt, path, upstream=True):
     certs = run_text("java", "-jar", bt / "lib/apksigner.jar", "verify", "--print-certs", path)
     actual = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})", certs, re.M)
     require(len(actual) == 1 and (actual[0] == CERT) == upstream, "Unexpected APK signer")
-    manifest = run_text(bt / "aapt.exe", "dump", "badging", path)
+    manifest = run_text(bt / ("aapt.exe" if os.name == "nt" else "aapt"), "dump", "badging", path)
     match = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", manifest, re.M)
     require(match and match[1] == PACKAGE, "Unexpected APK package")
     require("native-code: 'arm64-v8a'" in manifest, "Unsupported ABI")
@@ -264,6 +264,8 @@ def build(args):
         dest = ROOT / "dist" / filename(version, checksum)
         dest.parent.mkdir(exist_ok=True)
         shutil.copyfile(port, dest)
+        output("sha256", digest(dest))
+        output("filename", dest.name)
         summary(f"测试包 **{dest.name}** 已通过构建、签名和对齐检查。未验证真机功能，使用一次性签名，不能覆盖正式版。")
         summary(f"测试包 SHA-256 为 `{digest(dest)}`。")
 

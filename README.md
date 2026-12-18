@@ -13,11 +13,13 @@
 - 去掉手机和大屏布局中的私密保险箱入口，保留最近删除。移除 ColorOS 备份插件和 3 个厂商 AI 接口的组件注册。保留共享代码、文件加密和本地读写功能。
 - 使用压缩的 DEX 文件。17.1.32 的适配包从约 179 MB 缩小至约 112 MB。
 
-## 自动适配
+## 自动适配与发布
 
-[GitHub Actions](https://github.com/Nirlvy/oppo-documents-for-hyperos/actions/workflows/upstream.yml) 每天北京时间 10:17 检查 APKMirror 收录的最新版。发现新版后下载原包，核验厂商签名、包名和版本，重新识别工具页、PDF 菜单及保存路径，再编译测试包。遇到未知结构会停下并报告错误。
+[GitHub Actions](https://github.com/Nirlvy/oppo-documents-for-hyperos/actions/workflows/upstream.yml) 每天北京时间 10:17 检查 APKMirror。发现比当前正式版更新的原包时，会核验厂商签名和版本，适配后在 Android 15 模拟器上运行功能检查。
 
-成功后在对应运行的 **Artifacts** 下载测试 APK，保留 14 天。测试包使用一次性签名，无法直接覆盖正式版或其他测试包。未经过真机验证的版本不会自动发布到 Releases。手动运行及本地测试见 [构建说明](BUILD.md#自动适配与本地试编译)。
+检查覆盖四种新建、文稿保存和正文校验、工具页 10 项入口、管理页、PDF 原文修改和副本回读，以及 PDF 转 Excel 的实际内容。通过后自动使用 v0.6 同一证书签名并发布到 [Releases](https://github.com/Nirlvy/oppo-documents-for-hyperos/releases/latest)。检查失败时保留上一版。小米扫一扫、HyperOS 特有行为和大屏布局仍需真机验证。
+
+日常安装请选择 Release 中的 APK。Actions 的 **Artifacts** 保留 14 天，内含临时签名的候选包，无法直接覆盖正式版。手动运行及本地测试见 [构建说明](BUILD.md#自动适配与本地试编译)。
 
 ## 使用
 
