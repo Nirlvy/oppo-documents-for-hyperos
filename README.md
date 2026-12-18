@@ -4,7 +4,7 @@ OPPO 文档 16.8.24 的小米澎湃 OS 适配版。支持本地阅读和编辑 O
 
 **[下载最新版](https://github.com/Nirlvy/oppo-documents-for-hyperos/releases/latest)** · [查看全部版本](https://github.com/Nirlvy/oppo-documents-for-hyperos/releases)
 
-每个版本的安装包和适配源码都放在 Releases。安装请选择文件名以 `.apk` 结尾的附件。需要自行构建时，请下载名称以 `-source.zip` 结尾的适配源码包，其中含构建脚本、依赖校验值和复现说明。GitHub 自动生成的 Source code 压缩包只包含仓库内的发布说明。
+安装请在 Releases 下载 `.apk` 附件。适配源码和构建脚本在本仓库中，复现步骤见 [BUILD.md](BUILD.md)。
 
 ## 使用
 
@@ -26,4 +26,4 @@ Word 和 Excel 转换基于 Android 15 及以上的文字提取接口，复杂�
 
 ## 构建与许可
 
-适配代码和构建说明见 Release 的源码附件。构建时需要自行准备对应版本的原始 APK。源码附件不含签名私钥。PDF 编辑使用 PdfBox-Android 和 Noto Sans SC，第三方许可随源码附件提供。
+适配逻辑见 [ports/OppoPatch.java](ports/OppoPatch.java)，PDF 编辑与转换代码在 [ports/o/local/oppo](ports/o/local/oppo)。本仓库不包含原版应用源码、原版 APK 或正式版签名私钥。PDF 编辑使用 PdfBox-Android 和 Noto Sans SC，第三方许可见 [tools](tools)。

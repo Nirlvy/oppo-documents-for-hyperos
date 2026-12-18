@@ -1,0 +1,7 @@
+This app extension includes PdfBox-Android 2.0.27.0 by Tom Roush,
+derived from Apache PDFBox, a project of The Apache Software Foundation.
+Licensed under Apache License 2.0. The added distribution uses a separate
+namespace com.pdf_local for compatibility with the viewer.
+Resources include Liberation Sans under SIL OFL. The editor uses a static
+Regular instance of Noto Sans SC from Google Fonts, licensed under SIL OFL.
+See the adjacent license files and font copyright tables for details.

@@ -1,0 +1,34 @@
+[
+  {
+    "path": "input/o.apk",
+    "sha256": "a6977027394989721fe4efb375556f8a6295368a61df05f571bea7db8b95451e"
+  },
+  {
+    "path": "tools/dexlib.jar",
+    "sha256": "5a5c8982d8bd7d6e3bb1a0713049e3c78b719ec32b20f6b619885cec30a0dd61"
+  },
+  {
+    "path": "tools/guava.jar",
+    "sha256": "bd7fa227591fb8509677d0d1122cf95158f3b8a9f45653f58281d879f6dc48c5"
+  },
+  {
+    "path": "tools/SC-Regular.ttf",
+    "sha256": "b7bebb49c3c6b0266362cf75dd9bdd9bf5fbe5fb390be8f7808ebedef376de76"
+  },
+  {
+    "path": "tools/OFL.txt",
+    "sha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+  },
+  {
+    "path": "tools/Apache-2.0.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "path": "tools/pdfbox-notice.txt",
+    "sha256": "d7a9fb41b399a351696a25ff17b938e924308aad3ef95a97aecdd438b804e28a"
+  },
+  {
+    "path": "tools/pdfbox.aar",
+    "sha256": "30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7"
+  }
+]

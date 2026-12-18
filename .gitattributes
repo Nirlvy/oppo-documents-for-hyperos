@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.aar binary
+*.ttf binary
+tools/OFL.txt -text
+tools/Apache-2.0.txt -text
+tools/pdfbox-notice.txt -text
