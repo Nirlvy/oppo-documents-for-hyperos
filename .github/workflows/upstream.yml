@@ -121,6 +121,18 @@ jobs:
         run: |
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: 准备 Android 15 镜像，下载失败时重试
+        run: |
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          image="$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img"
+          for attempt in 1 2 3; do
+            if "$manager" --install 'system-images;android-35;google_apis;x86_64' --channel=0 > /dev/null && test -s "$image"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep "$((10 * attempt))"; fi
+          done
+          echo "::error::Android 15 系统镜像未安装成功"
+          exit 1
       - name: 在 Android 15 模拟器中测试文档功能
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
