@@ -39,8 +39,25 @@ class ReleaseTests(unittest.TestCase):
         ]:
             outputs = {}
             with patch("release.output", side_effect=outputs.__setitem__):
-                release.plan(v, mode, event)
+                release.plan(v, mode, event, release.REPO, "refs/heads/main")
             self.assertEqual(outputs, {"build": expected[0], "tag": expected[1]})
+
+    @patch("release.summary")
+    @patch("release.api")
+    def test_development_never_plans_release(self, api, summary):
+        for repo, ref in [(release.REPO, "refs/heads/dev/audit"),
+                          ("fork/oppo-documents-for-hyperos", "refs/heads/main"),
+                          (release.REPO, "refs/tags/v0.6")]:
+            for event in ("workflow_dispatch", "schedule"):
+                with self.subTest(repo=repo, ref=ref, event=event):
+                    outputs = {}
+                    with patch("release.output", side_effect=outputs.__setitem__):
+                        release.plan("17.1.33", "latest", event, repo, ref)
+                    self.assertEqual(outputs, {
+                        "build": str(event == "workflow_dispatch").lower(), "tag": ""
+                    })
+        api.assert_not_called()
+        self.assertTrue(all("将发布" not in str(call) for call in summary.call_args_list))
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
