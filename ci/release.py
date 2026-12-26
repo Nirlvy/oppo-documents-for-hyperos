@@ -43,10 +43,11 @@ def next_tag(version, latest):
     return f"v{int(previous[1])}.{int(previous[2])+1}"
 
 
-def plan(version, mode, event):
+def plan(version, mode, event, repository, ref):
     require(mode in ("latest", "baseline", "16.x"), "Unknown mode")
     require(event in ("workflow_dispatch", "schedule"), "Unexpected workflow event")
-    tag = next_tag(version, api("/releases/latest")) if mode == "latest" else None
+    production = repository == REPO and ref == "refs/heads/main"
+    tag = next_tag(version, api("/releases/latest")) if production and mode == "latest" else None
     run = event == "workflow_dispatch" or tag is not None
     output("build", str(run).lower())
     output("tag", tag or "")
@@ -160,6 +161,7 @@ if __name__ == "__main__":
     args = cli.parse_args()
     env = os.environ
     if args.task == "plan":
-        plan(env["VERSION"], env["MODE"], env["GITHUB_EVENT_NAME"])
+        plan(env["VERSION"], env["MODE"], env["GITHUB_EVENT_NAME"],
+             env["GITHUB_REPOSITORY"], env["GITHUB_REF"])
     else:
         publish(env["VERSION"], env["TAG"], env["CHECKSUM"], Path(env["SIGNED_PATH"]), env["SIGNED_SHA"])
